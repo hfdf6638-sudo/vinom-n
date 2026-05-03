@@ -1,6 +1,7 @@
 -- // SERVICES
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
+local UserInputService = game:GetService("UserInputService")
 
 -- // GUI
 local ScreenGui = Instance.new("ScreenGui", game.CoreGui)
@@ -10,28 +11,27 @@ Frame.Size = UDim2.new(0, 220, 0, 160)
 Frame.Position = UDim2.new(0.4, 0, 0.4, 0)
 Frame.BackgroundColor3 = Color3.fromRGB(70, 70, 70)
 Frame.BorderSizePixel = 0
+Frame.Active = true
+Frame.Draggable = true -- ✅ تقدر تحركه
 
 -- لمعة الإطار
 local UIStroke = Instance.new("UIStroke", Frame)
 UIStroke.Color = Color3.fromRGB(200, 200, 200)
 UIStroke.Thickness = 2
 
--- عنوان VINOM
+-- عنوان
 local Title = Instance.new("TextLabel", Frame)
 Title.Size = UDim2.new(1, 0, 0, 40)
-Title.Position = UDim2.new(0, 0, 0, 0)
 Title.Text = "VINOM"
 Title.TextScaled = true
 Title.BackgroundTransparency = 1
 Title.TextColor3 = Color3.fromRGB(220, 220, 220)
 Title.Font = Enum.Font.GothamBlack
 
--- لمعة للنص
 local TitleStroke = Instance.new("UIStroke", Title)
 TitleStroke.Color = Color3.fromRGB(255, 255, 255)
-TitleStroke.Thickness = 1.5
 
--- النص العربي
+-- النص
 local Subtitle = Instance.new("TextLabel", Frame)
 Subtitle.Size = UDim2.new(1, 0, 0, 25)
 Subtitle.Position = UDim2.new(0, 0, 0, 35)
@@ -39,13 +39,11 @@ Subtitle.Text = "كشف اماكن"
 Subtitle.TextScaled = true
 Subtitle.BackgroundTransparency = 1
 Subtitle.TextColor3 = Color3.fromRGB(200, 200, 200)
-Subtitle.Font = Enum.Font.Gotham
 
 local SubStroke = Instance.new("UIStroke", Subtitle)
 SubStroke.Color = Color3.fromRGB(255, 255, 255)
-SubStroke.Thickness = 1
 
--- زر التشغيل
+-- زر
 local Toggle = Instance.new("TextButton", Frame)
 Toggle.Size = UDim2.new(0, 160, 0, 50)
 Toggle.Position = UDim2.new(0.15, 0, 0.6, 0)
@@ -53,42 +51,51 @@ Toggle.Text = "ESP: OFF"
 Toggle.BackgroundColor3 = Color3.fromRGB(120, 120, 120)
 Toggle.TextColor3 = Color3.new(1,1,1)
 Toggle.TextScaled = true
-Toggle.Font = Enum.Font.GothamBold
 
 -- // ESP
 local ESPEnabled = false
 local ESPs = {}
 
-function createESP(player)
-    if player == LocalPlayer then return end
-    if not player.Character then return end
+function applyESP(character, player)
+    if ESPs[player] then ESPs[player]:Destroy() end
 
     local highlight = Instance.new("Highlight")
     highlight.FillColor = Color3.fromRGB(120, 120, 120)
     highlight.OutlineColor = Color3.fromRGB(220, 220, 220)
     highlight.FillTransparency = 0.5
     highlight.OutlineTransparency = 0
-    highlight.Parent = player.Character
+    highlight.Adornee = character
+    highlight.Parent = game.CoreGui -- يخليه ما يختفي
 
     ESPs[player] = highlight
 end
 
-function removeESP(player)
-    if ESPs[player] then
-        ESPs[player]:Destroy()
-        ESPs[player] = nil
+function setupPlayer(player)
+    if player == LocalPlayer then return end
+
+    player.CharacterAdded:Connect(function(char)
+        if ESPEnabled then
+            task.wait(0.5)
+            applyESP(char, player)
+        end
+    end)
+
+    if player.Character and ESPEnabled then
+        applyESP(player.Character, player)
     end
 end
 
-function updateESP()
-    for _, player in pairs(Players:GetPlayers()) do
-        if ESPEnabled then
-            if not ESPs[player] then
-                createESP(player)
+-- تحديث مستمر
+function refreshESP()
+    while ESPEnabled do
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
+                if player.Character and not ESPs[player] then
+                    applyESP(player.Character, player)
+                end
             end
-        else
-            removeESP(player)
         end
+        task.wait(1)
     end
 end
 
@@ -96,19 +103,26 @@ end
 Toggle.MouseButton1Click:Connect(function()
     ESPEnabled = not ESPEnabled
     Toggle.Text = ESPEnabled and "ESP: ON" or "ESP: OFF"
-    updateESP()
+
+    if ESPEnabled then
+        for _, p in pairs(Players:GetPlayers()) do
+            setupPlayer(p)
+        end
+        task.spawn(refreshESP)
+    else
+        for _, v in pairs(ESPs) do
+            v:Destroy()
+        end
+        ESPs = {}
+    end
 end)
 
--- دخول اللاعبين
-Players.PlayerAdded:Connect(function(player)
-    player.CharacterAdded:Connect(function()
-        task.wait(1)
-        if ESPEnabled then
-            createESP(player)
-        end
-    end)
-end)
+-- لاعبين جدد
+Players.PlayerAdded:Connect(setupPlayer)
 
 Players.PlayerRemoving:Connect(function(player)
-    removeESP(player)
+    if ESPs[player] then
+        ESPs[player]:Destroy()
+        ESPs[player] = nil
+    end
 end)
